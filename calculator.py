@@ -10,7 +10,7 @@ from dataclasses import dataclass
 @dataclass
 class StringParameters:
     """Параметры струны"""
-    core_diameter: float  # Диаметр сердечника
+    core_diameter: float  # Диаметр керна
     total_diameter: float  # Общий диаметр
     length: float  # Длина струны
 

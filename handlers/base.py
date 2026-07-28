@@ -71,7 +71,7 @@ async def cmd_start(message: types.Message, state: FSMContext):
 
         if is_whitelisted:
             welcome_text = (
-                "🎹 **Добро пожаловать в Piano Technicians Club!**\n\n"
+                "🎹 **Добро пожаловать в PianoTechniciansClub!**\n\n"
                 "🌟 **Вам предоставлен специальный доступ!**\n\n"
                 "Это закрытый клуб для фортепианных мастеров экстракласса.\n"
                 "Здесь вы найдете:\n"
@@ -82,7 +82,7 @@ async def cmd_start(message: types.Message, state: FSMContext):
             )
         else:
             welcome_text = (
-                "🎹 **Добро пожаловать в Piano Technicians Club!**\n\n"
+                "🎹 **Добро пожаловать в PianoTechniciansClub!**\n\n"
                 "Это закрытый клуб для фортепианных мастеров экстракласса.\n"
                 "Здесь вы найдете:\n"
                 "• Профессиональное сообщество\n"
@@ -133,7 +133,7 @@ async def about_project(message: types.Message):
         await db.log_action(message.from_user.id, "about", "Viewed about page")
 
         about_text = (
-            "🎯 **О проекте Piano Technicians Club**\n\n"
+            "🎯 **О проекте PianoTechniciansClub**\n\n"
             "Мы создали это пространство для фортепианных мастеров, "
             "которые стремятся к совершенству в своей профессии.\n\n"
             "**Наши цели:**\n"

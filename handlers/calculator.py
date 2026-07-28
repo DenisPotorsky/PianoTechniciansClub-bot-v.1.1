@@ -57,7 +57,7 @@ async def calculator_handler(message: types.Message, state: FSMContext = None):
             await state.set_state(CalculatorStates.waiting_winding_type)
 
         await message.answer(
-            "🧮 **Калькулятор для изготовления басовой струны**\n\n"
+            "🧮 **Калькулятор для изготовления басовых струн**\n\n"
             "Выберите тип навивки:",
             parse_mode="Markdown",
             reply_markup=InlineKeyboardMarkup(
@@ -107,7 +107,7 @@ async def select_winding_type(callback: CallbackQuery, state: FSMContext = None)
             await state.set_state(CalculatorStates.waiting_core_diameter)
 
         await callback.message.edit_text(
-            "🔧 **Введите диаметр сердечника** (в мм):\n\n"
+            "🔧 **Введите диаметр керна** (в мм):\n\n"
             "Пример: 0.8",
             parse_mode="Markdown"
         )
@@ -177,7 +177,7 @@ async def input_total_diameter(message: Message, state: FSMContext):
         await state.set_state(CalculatorStates.waiting_length)
 
         await message.answer(
-            "📏 **Введите длину струны** (в мм):\n\n"
+            "📏 **Введите длину навивки** (в мм):\n\n"
             "Пример: 1000",
             parse_mode="Markdown"
         )
@@ -268,9 +268,9 @@ async def calculate_result(message: Message, state: FSMContext):
 
         result_text += (
             f"📊 **Исходные данные:**\n"
-            f"• Диаметр сердечника: {params.core_diameter} мм\n"
+            f"• Диаметр керна: {params.core_diameter} мм\n"
             f"• Общий диаметр: {params.total_diameter} мм\n"
-            f"• Длина струны: {params.length} мм"
+            f"• Длина навивки: {params.length} мм"
         )
 
         await state.clear()
@@ -322,7 +322,7 @@ async def new_calculation(callback: CallbackQuery, state: FSMContext):
         await callback.message.delete()
 
         await callback.message.answer(
-            "🧮 **Калькулятор для изготовления басовой струны**\n\n"
+            "🧮 **Калькулятор для изготовления басовых струн**\n\n"
             "Выберите тип навивки:",
             parse_mode="Markdown",
             reply_markup=InlineKeyboardMarkup(
