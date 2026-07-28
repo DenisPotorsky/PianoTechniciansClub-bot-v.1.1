@@ -67,29 +67,25 @@ async def cmd_start(message: types.Message, state: FSMContext):
             f"User started bot"
         )
 
-        # Проверяем, есть ли пользователь в белом списке
         is_whitelisted = user.is_whitelisted or db.is_user_whitelisted(user.id)
 
-        # Формируем приветствие в зависимости от статуса
         if is_whitelisted:
             welcome_text = (
-                "🎹 **Добро пожаловать в PianoTechniciansClub!**\n\n"
+                "🎹 **Добро пожаловать в Piano Technicians Club!**\n\n"
                 "🌟 **Вам предоставлен специальный доступ!**\n\n"
                 "Это закрытый клуб для фортепианных мастеров экстракласса.\n"
                 "Здесь вы найдете:\n"
                 "• Профессиональное сообщество\n"
-                "• Эксклюзивные обучающие материалы\n"
                 "• Калькуляторы и инструменты\n"
                 "• Базу контактов мастеров\n\n"
                 "✅ Все разделы клуба уже доступны для вас!"
             )
         else:
             welcome_text = (
-                "🎹 **Добро пожаловать в PianoTechniciansClub!**\n\n"
+                "🎹 **Добро пожаловать в Piano Technicians Club!**\n\n"
                 "Это закрытый клуб для фортепианных мастеров экстракласса.\n"
                 "Здесь вы найдете:\n"
                 "• Профессиональное сообщество\n"
-                "• Эксклюзивные обучающие материалы\n"
                 "• Калькуляторы и инструменты\n"
                 "• Базу контактов мастеров\n\n"
                 "Для доступа к полному функционалу необходимо оформить подписку."
@@ -97,7 +93,6 @@ async def cmd_start(message: types.Message, state: FSMContext):
 
         await state.set_state(BaseStates.main)
 
-        # Получаем клавиатуру с правильными параметрами
         keyboard = KeyboardFactory.get_main_keyboard(
             user_is_admin=user.is_admin if user else False,
             is_whitelisted=is_whitelisted
@@ -124,8 +119,7 @@ async def cmd_help(message: types.Message):
         "💬 **Чат** - чат для общения мастеров\n"
         "🧮 **Калькулятор** - расчет басовых струн\n"
         "🔧 **Обслуживание** - поиск мастеров по городам\n"
-        "🛠 **Инструменты** - раздел инструментов\n"
-        "📚 **Обучение** - видео и литература\n\n"
+        "🛠 **Инструменты** - раздел инструментов\n\n"
         "По всем вопросам обращайтесь к администратору."
     )
 
@@ -173,7 +167,6 @@ async def channel_handler(message: types.Message):
     try:
         user = await db.get_user(message.from_user.id)
 
-        # Проверяем доступ (подписка или белый список)
         if not check_user_access(user):
             await message.answer(
                 "🔒 Доступ к каналу открыт только для подписчиков.\n\n"
@@ -184,15 +177,13 @@ async def channel_handler(message: types.Message):
 
         await db.log_action(message.from_user.id, "channel", "Accessed channel")
 
-        # Получаем ссылку
         channel_link = get_chat_link(config.CHANNEL_ID, config.CHANNEL_LINK)
 
         if not channel_link:
             await message.answer(
                 "❌ Ссылка на канал не настроена.\n\n"
                 "Пожалуйста, обратитесь к администратору.\n\n"
-                "Для настройки добавьте CHANNEL_LINK в файл .env\n"
-                "или установите CHANNEL_ID в файле .env"
+                "Для настройки добавьте CHANNEL_LINK в файл .env"
             )
             return
 
@@ -220,7 +211,6 @@ async def chat_handler(message: types.Message):
     try:
         user = await db.get_user(message.from_user.id)
 
-        # Проверяем доступ (подписка или белый список)
         if not check_user_access(user):
             await message.answer(
                 "🔒 Доступ к чату открыт только для подписчиков.\n\n"
@@ -231,15 +221,13 @@ async def chat_handler(message: types.Message):
 
         await db.log_action(message.from_user.id, "chat", "Accessed chat")
 
-        # Получаем ссылку
         chat_link = get_chat_link(config.CHAT_ID, config.CHAT_LINK)
 
         if not chat_link:
             await message.answer(
                 "❌ Ссылка на чат не настроена.\n\n"
                 "Пожалуйста, обратитесь к администратору.\n\n"
-                "Для настройки добавьте CHAT_LINK в файл .env\n"
-                "или установите CHAT_ID в файле .env"
+                "Для настройки добавьте CHAT_LINK в файл .env"
             )
             return
 
@@ -267,7 +255,6 @@ async def tools_handler(message: types.Message):
     try:
         user = await db.get_user(message.from_user.id)
 
-        # Проверяем доступ (подписка или белый список)
         if not check_user_access(user):
             await message.answer(
                 "🔒 Доступ к разделу инструментов открыт только для подписчиков.\n\n"
@@ -278,15 +265,13 @@ async def tools_handler(message: types.Message):
 
         await db.log_action(message.from_user.id, "tools", "Accessed tools")
 
-        # Получаем ссылку
         tools_link = get_chat_link(config.TOOLS_CHAT_ID, config.TOOLS_LINK)
 
         if not tools_link:
             await message.answer(
                 "❌ Ссылка на раздел инструментов не настроена.\n\n"
                 "Пожалуйста, обратитесь к администратору.\n\n"
-                "Для настройки добавьте TOOLS_LINK в файл .env\n"
-                "или установите TOOLS_CHAT_ID в файле .env"
+                "Для настройки добавьте TOOLS_LINK в файл .env"
             )
             return
 
@@ -310,11 +295,10 @@ async def tools_handler(message: types.Message):
 
 @router.message(F.text == config.BUTTONS["calculator"])
 async def calculator_menu_handler(message: types.Message, state: FSMContext):
-    """Обработчик кнопки Калькулятор - перенаправляет в calculator.py"""
+    """Обработчик кнопки Калькулятор"""
     try:
         user = await db.get_user(message.from_user.id)
 
-        # Проверяем доступ (подписка или белый список)
         if not check_user_access(user):
             await message.answer(
                 "🔒 Доступ к калькулятору открыт только для подписчиков.\n\n"
@@ -323,7 +307,6 @@ async def calculator_menu_handler(message: types.Message, state: FSMContext):
             )
             return
 
-        # Импортируем обработчик из calculator.py и передаем state
         from handlers.calculator import calculator_handler
         await calculator_handler(message, state)
 
@@ -334,9 +317,8 @@ async def calculator_menu_handler(message: types.Message, state: FSMContext):
 
 @router.message(F.text == config.BUTTONS["service"])
 async def service_menu_handler(message: types.Message, state: FSMContext):
-    """Обработчик кнопки Обслуживание - перенаправляет в service.py"""
+    """Обработчик кнопки Обслуживание"""
     try:
-        # Импортируем обработчик из service.py и передаем state
         from handlers.service import service_handler
         await service_handler(message, state)
 
@@ -345,33 +327,9 @@ async def service_menu_handler(message: types.Message, state: FSMContext):
         await message.answer("❌ Произошла ошибка. Попробуйте позже.")
 
 
-@router.message(F.text == config.BUTTONS["training"])
-async def training_menu_handler(message: types.Message):
-    """Обработчик кнопки Обучающая информация - перенаправляет в training.py"""
-    try:
-        user = await db.get_user(message.from_user.id)
-
-        # Проверяем доступ (подписка или белый список)
-        if not check_user_access(user):
-            await message.answer(
-                "🔒 Доступ к обучающим материалам открыт только для подписчиков.\n\n"
-                "Оформите подписку, чтобы получить доступ к эксклюзивным материалам.",
-                reply_markup=KeyboardFactory.get_subscription_keyboard()
-            )
-            return
-
-        # Импортируем обработчик из training.py
-        from handlers.training import training_handler
-        await training_handler(message)
-
-    except Exception as e:
-        logger.error(f"Error in training menu handler: {e}")
-        await message.answer("❌ Произошла ошибка. Попробуйте позже.")
-
-
 @router.message(F.text == config.BUTTONS["admin"])
 async def admin_menu_handler(message: types.Message):
-    """Обработчик кнопки Админ-панель - перенаправляет в admin.py"""
+    """Обработчик кнопки Админ-панель"""
     try:
         user = await db.get_user(message.from_user.id)
 
@@ -379,7 +337,6 @@ async def admin_menu_handler(message: types.Message):
             await message.answer("⛔ У вас нет доступа к админ-панели.")
             return
 
-        # Импортируем обработчик из admin.py
         from handlers.admin import admin_panel
         await admin_panel(message)
 

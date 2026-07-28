@@ -8,7 +8,7 @@ from aiogram.types import (
 )
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from typing import List
-from models import City, Master, TrainingMaterial
+from models import City, Master
 
 from config import config
 
@@ -23,7 +23,6 @@ class KeyboardFactory:
             [KeyboardButton(text=config.BUTTONS["about"])],
         ]
 
-        # Если пользователь не в белом списке, показываем кнопку "Присоединиться"
         if not is_whitelisted:
             buttons.append([KeyboardButton(text=config.BUTTONS["join"])])
 
@@ -33,7 +32,6 @@ class KeyboardFactory:
             [KeyboardButton(text=config.BUTTONS["calculator"])],
             [KeyboardButton(text=config.BUTTONS["service"])],
             [KeyboardButton(text=config.BUTTONS["tools"])],
-            [KeyboardButton(text=config.BUTTONS["training"])]
         ])
 
         if user_is_admin:
@@ -81,18 +79,6 @@ class KeyboardFactory:
         return builder.as_markup()
 
     @staticmethod
-    def get_training_keyboard(materials: List[TrainingMaterial]) -> InlineKeyboardMarkup:
-        """Клавиатура с обучающими материалами"""
-        builder = InlineKeyboardBuilder()
-        for material in materials:
-            builder.button(
-                text=f"📚 {material.title}",
-                url=material.url
-            )
-        builder.adjust(1)
-        return builder.as_markup()
-
-    @staticmethod
     def get_admin_keyboard() -> InlineKeyboardMarkup:
         """Админ-клавиатура"""
         builder = InlineKeyboardBuilder()
@@ -123,14 +109,6 @@ class KeyboardFactory:
         builder.button(
             text="👥 Онлайн",
             callback_data="admin_online"
-        )
-        builder.button(
-            text="📚 Добавить материал",
-            callback_data="admin_add_material"
-        )
-        builder.button(
-            text="🗑 Удалить материал",
-            callback_data="admin_delete_material"
         )
         builder.adjust(2)
         return builder.as_markup()

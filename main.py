@@ -12,7 +12,7 @@ from aiogram.client.session.aiohttp import AiohttpSession
 
 from config import config
 from database import Database
-from handlers import base, subscription, service, training, calculator, admin
+from handlers import base, subscription, service, calculator, admin
 from middlewares.auth import SubscriptionMiddleware
 
 
@@ -36,7 +36,6 @@ async def set_commands(bot: Bot):
 async def main():
     """Главная функция"""
     try:
-        # Проверяем конфигурацию
         if not config.BOT_TOKEN:
             logger.error("❌ BOT_TOKEN не установлен в .env файле!")
             return
@@ -45,10 +44,8 @@ async def main():
             logger.error("❌ ADMIN_ID не установлен в .env файле!")
             return
 
-        # Создаем сессию с увеличенным таймаутом
         session = AiohttpSession()
 
-        # Инициализация с настройками
         bot = Bot(
             token=config.BOT_TOKEN,
             session=session,
@@ -57,38 +54,31 @@ async def main():
         storage = MemoryStorage()
         dp = Dispatcher(storage=storage)
 
-        # Подключаем мидлвари
         dp.message.middleware(SubscriptionMiddleware())
         dp.callback_query.middleware(SubscriptionMiddleware())
 
-        # Подключаем роутеры
         dp.include_router(base.router)
         dp.include_router(subscription.router)
         dp.include_router(service.router)
-        dp.include_router(training.router)
         dp.include_router(calculator.router)
         dp.include_router(admin.router)
 
-        # Устанавливаем команды
         await set_commands(bot)
 
-        # Получаем информацию о боте
         me = await bot.get_me()
 
         logger.info(f"🚀 Бот запущен: @{me.username}")
         logger.info(f"🆔 Bot ID: {me.id}")
         logger.info(f"👤 Admin ID: {config.ADMIN_ID}")
 
-        # Удаляем вебхук перед запуском polling
         await bot.delete_webhook(drop_pending_updates=True)
         logger.info("🔄 Webhook удален")
 
-        # Запускаем polling с обработкой конфликтов
         try:
             await dp.start_polling(
                 bot,
                 allowed_updates=["message", "callback_query"],
-                skip_updates=True  # Пропускаем старые обновления
+                skip_updates=True
             )
         except Exception as e:
             if "Conflict" in str(e):

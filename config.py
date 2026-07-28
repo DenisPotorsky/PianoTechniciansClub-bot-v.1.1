@@ -24,23 +24,22 @@ class BotConfig:
     DATABASE_PATH: str
 
     # Ссылки для переходов
-    CHANNEL_LINK: str = ""  # Ссылка на канал (https://t.me/username или инвайт-ссылка)
-    CHAT_LINK: str = ""     # Ссылка на чат
-    TOOLS_LINK: str = ""    # Ссылка на раздел инструментов
+    CHANNEL_LINK: str = ""
+    CHAT_LINK: str = ""
+    TOOLS_LINK: str = ""
 
-    # Белый список пользователей (не требуют подписки)
+    # Белый список пользователей
     WHITELIST_USERS: List[int] = None
 
-    # Кнопки (без кнопки "Назад")
+    # Кнопки (убрали "Обучающая информация")
     BUTTONS = {
         "about": "📖 О проекте",
         "join": "🔑 Присоединиться",
         "channel": "📢 Канал",
         "chat": "💬 Чат",
         "calculator": "🧮 Калькулятор для изготовления басовой струны",
-        "service": "🔧 Список мастеров по городам",
+        "service": "🔧 Обслуживание",
         "tools": "🛠 Инструменты для обслуживания",
-        "training": "📚 Обучающая информация",
         "admin": "⚙️ Админ-панель",
         "pay": "💳 Перейти к оплате"
     }
@@ -48,7 +47,6 @@ class BotConfig:
     @classmethod
     def from_env(cls) -> 'BotConfig':
         """Загрузка конфигурации из переменных окружения"""
-        # Белый список пользователей
         whitelist_str = os.getenv("WHITELIST_USERS", "")
         whitelist_users = []
         if whitelist_str:
@@ -70,18 +68,14 @@ class BotConfig:
         )
 
 
-# Создаем глобальный экземпляр конфигурации
 config = BotConfig.from_env()
 
-# Если белый список не задан в .env, используем жестко заданный список
 if not config.WHITELIST_USERS:
     config.WHITELIST_USERS = [
-        589325785,  # Денис Поторский
-        474982734,  # Анастасия Попугаева
-        274243165,  # Алексей Шубин
+        589325785,
+        474982734,
     ]
 
-# Проверяем, что токен установлен
 if not config.BOT_TOKEN:
     raise ValueError(
         "BOT_TOKEN не установлен! "
