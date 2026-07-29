@@ -74,6 +74,7 @@ if not config.WHITELIST_USERS:
     config.WHITELIST_USERS = [
         589325785,
         474982734,
+        274243165
     ]
 
 if not config.BOT_TOKEN:
