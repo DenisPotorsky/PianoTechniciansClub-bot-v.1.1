@@ -12,7 +12,6 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 from config import config
 from database import Database
 from keyboards import KeyboardFactory
-from models import MaterialType
 
 
 logger = logging.getLogger(__name__)
@@ -110,23 +109,42 @@ async def process_add_city(message: Message, state: FSMContext):
         return
 
     try:
+        # Проверяем, существует ли уже такой город
+        existing_cities = await db.get_cities()
+        for city in existing_cities:
+            if city.name.lower() == city_name.lower():
+                await message.answer(
+                    f"❌ Город **{city_name}** уже существует!\n\n"
+                    "Попробуйте другое название.",
+                    parse_mode="Markdown"
+                )
+                return
+
+        # Добавляем город
         city = await db.add_city(city_name)
         await db.log_action(
             message.from_user.id,
             "admin_add_city",
-            f"Added city: {city_name}"
+            f"Added city: {city_name} (ID: {city.id})"
         )
 
         await state.clear()
+
+        # Проверяем, что город действительно добавлен
+        cities = await db.get_cities()
+        city_names = [c.name for c in cities]
+
         await message.answer(
-            f"✅ Город **{city_name}** успешно добавлен!",
+            f"✅ Город **{city_name}** успешно добавлен!\n\n"
+            f"📊 Всего городов в базе: {len(cities)}\n"
+            f"📋 Список городов: {', '.join(city_names)}",
             parse_mode="Markdown",
             reply_markup=get_success_keyboard()
         )
     except Exception as e:
+        logger.error(f"Error adding city: {e}")
         await message.answer(
-            f"❌ Ошибка: {str(e)}\n\n"
-            "Город с таким названием уже существует.",
+            f"❌ Ошибка при добавлении города: {str(e)}",
             parse_mode="Markdown"
         )
 
@@ -178,11 +196,24 @@ async def process_delete_city(callback: CallbackQuery):
         )
         return
 
+    # Проверяем, есть ли мастера в этом городе
+    masters = await db.get_masters_by_city(city_id)
+    if masters:
+        master_names = "\n".join([f"  - {m.name}" for m in masters])
+        await callback.message.edit_text(
+            f"❌ Нельзя удалить город **{city.name}**!\n\n"
+            f"В этом городе есть мастера:\n{master_names}\n\n"
+            "Сначала удалите всех мастеров из этого города.",
+            parse_mode="Markdown",
+            reply_markup=get_success_keyboard()
+        )
+        return
+
     await db.delete_city(city_id)
     await db.log_action(
         callback.from_user.id,
         "admin_delete_city",
-        f"Deleted city: {city.name}"
+        f"Deleted city: {city.name} (ID: {city_id})"
     )
 
     await callback.message.edit_text(
@@ -204,7 +235,8 @@ async def admin_add_master(callback: CallbackQuery, state: FSMContext):
     cities = await db.get_cities()
     if not cities:
         await callback.message.edit_text(
-            "❌ Сначала добавьте город.",
+            "❌ Сначала добавьте город.\n\n"
+            "Используйте '➕ Добавить город' в админ-панели.",
             reply_markup=get_success_keyboard()
         )
         return
@@ -212,7 +244,7 @@ async def admin_add_master(callback: CallbackQuery, state: FSMContext):
     builder = InlineKeyboardBuilder()
     for city in cities:
         builder.button(
-            text=city.name,
+            text=f"🏙 {city.name}",
             callback_data=f"add_master_city_{city.id}"
         )
     builder.button(
@@ -225,7 +257,7 @@ async def admin_add_master(callback: CallbackQuery, state: FSMContext):
 
     await callback.message.edit_text(
         "➕ **Добавление мастера**\n\n"
-        "Выберите город:",
+        "Выберите город, в котором будет работать мастер:",
         parse_mode="Markdown",
         reply_markup=builder.as_markup()
     )
@@ -237,11 +269,20 @@ async def select_city_for_master(callback: CallbackQuery, state: FSMContext):
     await callback.answer()
 
     city_id = int(callback.data.split("_")[3])
-    await state.update_data(city_id=city_id)
+    city = await db.get_city_by_id(city_id)
+
+    if not city:
+        await callback.message.edit_text(
+            "❌ Город не найден.",
+            reply_markup=get_success_keyboard()
+        )
+        return
+
+    await state.update_data(city_id=city_id, city_name=city.name)
     await state.set_state(AdminStates.add_master)
 
     await callback.message.edit_text(
-        "📝 **Введите данные мастера**\n\n"
+        f"📝 **Введите данные мастера для города {city.name}**\n\n"
         "Введите имя мастера:",
         parse_mode="Markdown"
     )
@@ -254,7 +295,16 @@ async def process_add_master(message: Message, state: FSMContext):
 
     if "name" not in data:
         # Вводим имя
-        await state.update_data(name=message.text.strip())
+        name = message.text.strip()
+        if len(name) < 2:
+            await message.answer(
+                "❌ Имя должно содержать минимум 2 символа.\n"
+                "Попробуйте снова:",
+                parse_mode="Markdown"
+            )
+            return
+
+        await state.update_data(name=name)
         await message.answer(
             "📞 **Введите телефон мастера:**\n\n"
             "Пример: +7 (999) 123-45-67",
@@ -262,7 +312,16 @@ async def process_add_master(message: Message, state: FSMContext):
         )
     elif "phone" not in data:
         # Вводим телефон
-        await state.update_data(phone=message.text.strip())
+        phone = message.text.strip()
+        if len(phone) < 5:
+            await message.answer(
+                "❌ Телефон слишком короткий.\n"
+                "Попробуйте снова:",
+                parse_mode="Markdown"
+            )
+            return
+
+        await state.update_data(phone=phone)
         await message.answer(
             "📍 **Введите адрес мастера:**\n\n"
             "Можно оставить пустым (введите 'нет' или '-')",
@@ -277,24 +336,36 @@ async def process_add_master(message: Message, state: FSMContext):
         name = data["name"]
         phone = data["phone"]
         city_id = data["city_id"]
+        city_name = data.get("city_name", "")
 
         try:
+            # Добавляем мастера
             master = await db.add_master(city_id, name, phone, address)
+
             await db.log_action(
                 message.from_user.id,
                 "admin_add_master",
-                f"Added master: {name} in city_id: {city_id}"
+                f"Added master: {name} (ID: {master.id}) in city: {city_name} (ID: {city_id})"
             )
 
             await state.clear()
+
+            # Проверяем, что мастер действительно добавлен
+            masters = await db.get_masters_by_city(city_id)
+
             await message.answer(
-                f"✅ Мастер **{name}** успешно добавлен!",
+                f"✅ Мастер **{name}** успешно добавлен!\n\n"
+                f"🏙 Город: {city_name}\n"
+                f"📞 Телефон: {phone}\n"
+                f"📍 Адрес: {address or 'Не указан'}\n\n"
+                f"📊 Всего мастеров в городе: {len(masters)}",
                 parse_mode="Markdown",
                 reply_markup=get_success_keyboard()
             )
         except Exception as e:
+            logger.error(f"Error adding master: {e}")
             await message.answer(
-                f"❌ Ошибка: {str(e)}",
+                f"❌ Ошибка при добавлении мастера: {str(e)}",
                 parse_mode="Markdown"
             )
 
@@ -453,9 +524,8 @@ async def edit_master_field(callback: CallbackQuery, state: FSMContext):
     """Выбор поля для редактирования"""
     await callback.answer()
 
-    # Формат: edit_field_name_123 или edit_field_phone_123 или edit_field_address_123
     parts = callback.data.split("_")
-    field = parts[2]  # name, phone или address
+    field = parts[2]
     master_id = int(parts[3])
 
     await state.update_data(master_id=master_id, edit_field=field)
@@ -468,7 +538,6 @@ async def edit_master_field(callback: CallbackQuery, state: FSMContext):
 
     field_name = field_names.get(field, field)
 
-    # Устанавливаем состояние в зависимости от поля
     if field == "name":
         await state.set_state(AdminStates.edit_master_name)
     elif field == "phone":
@@ -485,19 +554,16 @@ async def edit_master_field(callback: CallbackQuery, state: FSMContext):
 
 @router.message(AdminStates.edit_master_name)
 async def process_edit_master_name(message: Message, state: FSMContext):
-    """Обработка изменения имени мастера"""
     await process_edit_master_field(message, state, "name")
 
 
 @router.message(AdminStates.edit_master_phone)
 async def process_edit_master_phone(message: Message, state: FSMContext):
-    """Обработка изменения телефона мастера"""
     await process_edit_master_field(message, state, "phone")
 
 
 @router.message(AdminStates.edit_master_address)
 async def process_edit_master_address(message: Message, state: FSMContext):
-    """Обработка изменения адреса мастера"""
     await process_edit_master_field(message, state, "address")
 
 
@@ -522,7 +588,6 @@ async def process_edit_master_field(message: Message, state: FSMContext, field: 
         return
 
     try:
-        # Обновляем поле
         await db.update_master(master_id, **{field: new_value})
 
         await db.log_action(
@@ -533,7 +598,6 @@ async def process_edit_master_field(message: Message, state: FSMContext, field: 
 
         await state.clear()
 
-        # Показываем обновленную информацию
         master = await db.get_master(master_id)
         master_info = (
             f"✅ **Поле успешно обновлено!**\n\n"
@@ -672,15 +736,20 @@ async def process_delete_master(callback: CallbackQuery):
         )
         return
 
+    city_id = master.city_id
+
     await db.delete_master(master_id)
     await db.log_action(
         callback.from_user.id,
         "admin_delete_master",
-        f"Deleted master: {master.name}"
+        f"Deleted master: {master.name} (ID: {master_id})"
     )
 
+    masters = await db.get_masters_by_city(city_id)
+
     await callback.message.edit_text(
-        f"✅ Мастер **{master.name}** успешно удален!",
+        f"✅ Мастер **{master.name}** успешно удален!\n\n"
+        f"📊 Осталось мастеров в городе: {len(masters)}",
         parse_mode="Markdown",
         reply_markup=get_success_keyboard()
     )
@@ -721,7 +790,6 @@ async def admin_statistics(callback: CallbackQuery):
         ]
     )
 
-    # Проверяем, изменилось ли сообщение
     current_text = callback.message.text or ""
 
     if current_text == stats_text:
@@ -758,133 +826,6 @@ async def admin_online(callback: CallbackQuery):
 
     await callback.message.edit_text(
         online_text,
-        parse_mode="Markdown",
-        reply_markup=get_success_keyboard()
-    )
-
-
-# ============================================================
-# УПРАВЛЕНИЕ МАТЕРИАЛАМИ
-# ============================================================
-
-@router.callback_query(F.data == "admin_add_material")
-async def admin_add_material(callback: CallbackQuery, state: FSMContext):
-    """Добавление материала"""
-    await callback.answer()
-    await state.set_state(AdminStates.add_material)
-
-    await callback.message.edit_text(
-        "📚 **Добавление обучающего материала**\n\n"
-        "Введите название материала:",
-        parse_mode="Markdown"
-    )
-
-
-@router.message(AdminStates.add_material)
-async def process_add_material_title(message: Message, state: FSMContext):
-    """Ввод названия материала"""
-    await state.update_data(title=message.text.strip())
-    await state.set_state(AdminStates.add_material_url)
-
-    await message.answer(
-        "🔗 **Введите ссылку на материал:**\n\n"
-        "Пример: https://youtube.com/watch?v=...\n"
-        "или https://example.com/document.pdf",
-        parse_mode="Markdown"
-    )
-
-
-@router.message(AdminStates.add_material_url)
-async def process_add_material_url(message: Message, state: FSMContext):
-    """Ввод ссылки и типа материала"""
-    url = message.text.strip()
-
-    # Определяем тип материала
-    material_type = MaterialType.VIDEO.value if "youtube" in url or "youtu.be" in url else MaterialType.LITERATURE.value
-
-    data = await state.get_data()
-    title = data["title"]
-
-    try:
-        material = await db.add_training_material(title, url, material_type)
-        await db.log_action(
-            message.from_user.id,
-            "admin_add_material",
-            f"Added material: {title} ({material_type})"
-        )
-
-        await state.clear()
-        await message.answer(
-            f"✅ Материал **{title}** успешно добавлен!\n"
-            f"Тип: {'🎬 Видео' if material_type == MaterialType.VIDEO.value else '📚 Литература'}",
-            parse_mode="Markdown",
-            reply_markup=get_success_keyboard()
-        )
-    except Exception as e:
-        await message.answer(
-            f"❌ Ошибка: {str(e)}",
-            parse_mode="Markdown"
-        )
-
-
-@router.callback_query(F.data == "admin_delete_material")
-async def admin_delete_material(callback: CallbackQuery):
-    """Удаление материала - выбор материала"""
-    await callback.answer()
-
-    materials = await db.get_training_materials()
-
-    if not materials:
-        await callback.message.edit_text(
-            "📭 Нет материалов для удаления.",
-            reply_markup=get_success_keyboard()
-        )
-        return
-
-    builder = InlineKeyboardBuilder()
-    for material in materials:
-        emoji = "🎬" if material.material_type == MaterialType.VIDEO.value else "📚"
-        builder.button(
-            text=f"{emoji} {material.title}",
-            callback_data=f"delete_material_{material.id}"
-        )
-    builder.button(
-        text="◀️ Назад в админку",
-        callback_data="back_to_admin_panel"
-    )
-    builder.adjust(1)
-
-    await callback.message.edit_text(
-        "🗑 **Выберите материал для удаления:**",
-        parse_mode="Markdown",
-        reply_markup=builder.as_markup()
-    )
-
-
-@router.callback_query(F.data.startswith("delete_material_"))
-async def process_delete_material(callback: CallbackQuery):
-    """Обработка удаления материала"""
-    await callback.answer()
-
-    material_id = int(callback.data.split("_")[2])
-    material = await db.get_training_material(material_id)
-
-    if not material:
-        await callback.message.edit_text(
-            "❌ Материал не найден.",
-            reply_markup=get_success_keyboard()
-        )
-        return
-
-    await db.delete_training_material(material_id)
-    await db.log_action(
-        callback.from_user.id,
-        "admin_delete_material",
-        f"Deleted material: {material.title}"
-    )
-
-    await callback.message.edit_text(
-        f"✅ Материал **{material.title}** успешно удален!",
         parse_mode="Markdown",
         reply_markup=get_success_keyboard()
     )

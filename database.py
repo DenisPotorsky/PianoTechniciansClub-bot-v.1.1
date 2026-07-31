@@ -63,7 +63,7 @@ class Database:
                 )
             """)
 
-            # Обучающие материалы
+            # Обучающие материалы (оставляем для совместимости)
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS training_materials (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -96,7 +96,6 @@ class Database:
             cursor.execute("PRAGMA table_info(users)")
             user_columns = [col[1] for col in cursor.fetchall()]
 
-            # Добавляем is_whitelisted если её нет
             if 'is_whitelisted' not in user_columns:
                 try:
                     cursor.execute("ALTER TABLE users ADD COLUMN is_whitelisted BOOLEAN DEFAULT 0")
@@ -109,7 +108,6 @@ class Database:
             cursor.execute("PRAGMA table_info(masters)")
             master_columns = [col[1] for col in cursor.fetchall()]
 
-            # Добавляем rating если её нет
             if 'rating' not in master_columns:
                 try:
                     cursor.execute("ALTER TABLE masters ADD COLUMN rating REAL DEFAULT 0")
@@ -148,7 +146,6 @@ class Database:
             )
             row = await cursor.fetchone()
             if row:
-                # Проверяем количество колонок
                 if len(row) >= 8:
                     return User(
                         id=row[0],
@@ -209,22 +206,77 @@ class Database:
             rows = await cursor.fetchall()
             return [City(id=r[0], name=r[1], created_at=r[2]) for r in rows]
 
-    async def add_city(self, name: str) -> City:
-        """Добавление города"""
-        async with self.get_connection() as conn:
-            cursor = await conn.execute(
-                "INSERT INTO cities (name) VALUES (?) RETURNING id",
-                (name,)
-            )
-            city_id = (await cursor.fetchone())[0]
-            await conn.commit()
-            return City(id=city_id, name=name, created_at=datetime.now())
+    async def add_city(self, name: str) -> Optional[City]:
+        """
+        Добавление города с подтверждением сохранения
 
-    async def delete_city(self, city_id: int):
-        """Удаление города"""
+        Returns:
+            City: Добавленный город или None в случае ошибки
+        """
+        name = name.strip()
+        if not name:
+            return None
+
         async with self.get_connection() as conn:
+            try:
+                # Проверяем, существует ли уже такой город
+                cursor = await conn.execute(
+                    "SELECT id FROM cities WHERE LOWER(name) = LOWER(?)",
+                    (name,)
+                )
+                existing = await cursor.fetchone()
+                if existing:
+                    return None
+
+                # Добавляем город
+                cursor = await conn.execute(
+                    "INSERT INTO cities (name) VALUES (?) RETURNING id",
+                    (name,)
+                )
+                city_id = (await cursor.fetchone())[0]
+                await conn.commit()
+
+                # Проверяем, что город действительно добавлен
+                cursor = await conn.execute(
+                    "SELECT * FROM cities WHERE id = ?",
+                    (city_id,)
+                )
+                row = await cursor.fetchone()
+                if row:
+                    return City(id=row[0], name=row[1], created_at=row[2])
+                return None
+            except sqlite3.IntegrityError:
+                return None
+            except Exception as e:
+                print(f"Ошибка при добавлении города: {e}")
+                return None
+
+    async def delete_city(self, city_id: int) -> bool:
+        """
+        Удаление города с подтверждением
+
+        Returns:
+            bool: True если удаление успешно, False если город не найден
+        """
+        async with self.get_connection() as conn:
+            # Проверяем, существует ли город
+            cursor = await conn.execute(
+                "SELECT id FROM cities WHERE id = ?",
+                (city_id,)
+            )
+            if not await cursor.fetchone():
+                return False
+
+            # Удаляем город
             await conn.execute("DELETE FROM cities WHERE id = ?", (city_id,))
             await conn.commit()
+
+            # Проверяем, что город удален
+            cursor = await conn.execute(
+                "SELECT id FROM cities WHERE id = ?",
+                (city_id,)
+            )
+            return not await cursor.fetchone()
 
     async def get_city_by_id(self, city_id: int) -> Optional[City]:
         """Получение города по ID"""
@@ -232,6 +284,18 @@ class Database:
             cursor = await conn.execute(
                 "SELECT * FROM cities WHERE id = ?",
                 (city_id,)
+            )
+            row = await cursor.fetchone()
+            if row:
+                return City(id=row[0], name=row[1], created_at=row[2])
+            return None
+
+    async def get_city_by_name(self, name: str) -> Optional[City]:
+        """Получение города по названию"""
+        async with self.get_connection() as conn:
+            cursor = await conn.execute(
+                "SELECT * FROM cities WHERE LOWER(name) = LOWER(?)",
+                (name.strip(),)
             )
             row = await cursor.fetchone()
             if row:
@@ -259,41 +323,138 @@ class Database:
                 updated_at=r[7] if len(r) > 7 else datetime.now()
             ) for r in rows]
 
-    async def add_master(self, city_id: int, name: str, phone: str, address: str) -> Master:
-        """Добавление мастера"""
+    async def add_master(self, city_id: int, name: str, phone: str, address: str) -> Optional[Master]:
+        """
+        Добавление мастера с подтверждением сохранения
+
+        Returns:
+            Master: Добавленный мастер или None в случае ошибки
+        """
+        name = name.strip()
+        phone = phone.strip()
+        address = address.strip() if address else ""
+
+        if not name or not phone:
+            return None
+
         async with self.get_connection() as conn:
+            try:
+                # Проверяем, существует ли город
+                cursor = await conn.execute(
+                    "SELECT id FROM cities WHERE id = ?",
+                    (city_id,)
+                )
+                if not await cursor.fetchone():
+                    return None
+
+                # Добавляем мастера
+                cursor = await conn.execute(
+                    """INSERT INTO masters (city_id, name, phone, address) 
+                       VALUES (?, ?, ?, ?) RETURNING id""",
+                    (city_id, name, phone, address)
+                )
+                master_id = (await cursor.fetchone())[0]
+                await conn.commit()
+
+                # Проверяем, что мастер действительно добавлен
+                cursor = await conn.execute(
+                    "SELECT * FROM masters WHERE id = ?",
+                    (master_id,)
+                )
+                row = await cursor.fetchone()
+                if row:
+                    return Master(
+                        id=row[0],
+                        city_id=row[1],
+                        name=row[2],
+                        phone=row[3],
+                        address=row[4] if len(row) > 4 else "",
+                        rating=row[5] if len(row) > 5 else 0.0,
+                        created_at=row[6] if len(row) > 6 else datetime.now(),
+                        updated_at=row[7] if len(row) > 7 else datetime.now()
+                    )
+                return None
+            except Exception as e:
+                print(f"Ошибка при добавлении мастера: {e}")
+                return None
+
+    async def update_master(self, master_id: int, **kwargs) -> bool:
+        """
+        Обновление данных мастера с подтверждением
+
+        Returns:
+            bool: True если обновление успешно
+        """
+        if not kwargs:
+            return False
+
+        async with self.get_connection() as conn:
+            try:
+                # Проверяем, существует ли мастер
+                cursor = await conn.execute(
+                    "SELECT id FROM masters WHERE id = ?",
+                    (master_id,)
+                )
+                if not await cursor.fetchone():
+                    return False
+
+                # Обновляем поля
+                fields = []
+                values = []
+                for key, value in kwargs.items():
+                    if value is not None:
+                        fields.append(f"{key} = ?")
+                        values.append(value.strip() if isinstance(value, str) else value)
+
+                if not fields:
+                    return False
+
+                values.append(master_id)
+
+                await conn.execute(
+                    f"""UPDATE masters SET {', '.join(fields)}, 
+                        updated_at = CURRENT_TIMESTAMP 
+                        WHERE id = ?""",
+                    tuple(values)
+                )
+                await conn.commit()
+
+                # Проверяем, что мастер обновлен
+                cursor = await conn.execute(
+                    "SELECT updated_at FROM masters WHERE id = ?",
+                    (master_id,)
+                )
+                return await cursor.fetchone() is not None
+            except Exception as e:
+                print(f"Ошибка при обновлении мастера: {e}")
+                return False
+
+    async def delete_master(self, master_id: int) -> bool:
+        """
+        Удаление мастера с подтверждением
+
+        Returns:
+            bool: True если удаление успешно
+        """
+        async with self.get_connection() as conn:
+            # Проверяем, существует ли мастер
             cursor = await conn.execute(
-                """INSERT INTO masters (city_id, name, phone, address) 
-                   VALUES (?, ?, ?, ?) RETURNING id""",
-                (city_id, name, phone, address or "")
+                "SELECT id FROM masters WHERE id = ?",
+                (master_id,)
             )
-            master_id = (await cursor.fetchone())[0]
-            await conn.commit()
-            return await self.get_master(master_id)
+            if not await cursor.fetchone():
+                return False
 
-    async def update_master(self, master_id: int, **kwargs):
-        """Обновление данных мастера"""
-        async with self.get_connection() as conn:
-            fields = []
-            values = []
-            for key, value in kwargs.items():
-                fields.append(f"{key} = ?")
-                values.append(value)
-            values.append(master_id)
-
-            await conn.execute(
-                f"""UPDATE masters SET {', '.join(fields)}, 
-                    updated_at = CURRENT_TIMESTAMP 
-                    WHERE id = ?""",
-                tuple(values)
-            )
-            await conn.commit()
-
-    async def delete_master(self, master_id: int):
-        """Удаление мастера"""
-        async with self.get_connection() as conn:
+            # Удаляем мастера
             await conn.execute("DELETE FROM masters WHERE id = ?", (master_id,))
             await conn.commit()
+
+            # Проверяем, что мастер удален
+            cursor = await conn.execute(
+                "SELECT id FROM masters WHERE id = ?",
+                (master_id,)
+            )
+            return not await cursor.fetchone()
 
     async def get_master(self, master_id: int) -> Optional[Master]:
         """Получение мастера по ID"""
@@ -315,6 +476,15 @@ class Database:
                     updated_at=row[7] if len(row) > 7 else datetime.now()
                 )
             return None
+
+    async def get_masters_count_by_city(self, city_id: int) -> int:
+        """Получение количества мастеров в городе"""
+        async with self.get_connection() as conn:
+            cursor = await conn.execute(
+                "SELECT COUNT(*) FROM masters WHERE city_id = ?",
+                (city_id,)
+            )
+            return (await cursor.fetchone())[0] or 0
 
     # ========== Методы для работы с обучающими материалами ==========
 
@@ -339,22 +509,53 @@ class Database:
                 created_at=r[4]
             ) for r in rows]
 
-    async def add_training_material(self, title: str, url: str, material_type: str) -> TrainingMaterial:
+    async def add_training_material(self, title: str, url: str, material_type: str) -> Optional[TrainingMaterial]:
         """Добавление обучающего материала"""
         async with self.get_connection() as conn:
-            cursor = await conn.execute(
-                "INSERT INTO training_materials (title, url, material_type) VALUES (?, ?, ?) RETURNING id",
-                (title, url, material_type)
-            )
-            material_id = (await cursor.fetchone())[0]
-            await conn.commit()
-            return await self.get_training_material(material_id)
+            try:
+                cursor = await conn.execute(
+                    "INSERT INTO training_materials (title, url, material_type) VALUES (?, ?, ?) RETURNING id",
+                    (title.strip(), url.strip(), material_type)
+                )
+                material_id = (await cursor.fetchone())[0]
+                await conn.commit()
 
-    async def delete_training_material(self, material_id: int):
+                cursor = await conn.execute(
+                    "SELECT * FROM training_materials WHERE id = ?",
+                    (material_id,)
+                )
+                row = await cursor.fetchone()
+                if row:
+                    return TrainingMaterial(
+                        id=row[0],
+                        title=row[1],
+                        url=row[2],
+                        material_type=row[3],
+                        created_at=row[4]
+                    )
+                return None
+            except Exception as e:
+                print(f"Ошибка при добавлении материала: {e}")
+                return None
+
+    async def delete_training_material(self, material_id: int) -> bool:
         """Удаление обучающего материала"""
         async with self.get_connection() as conn:
+            cursor = await conn.execute(
+                "SELECT id FROM training_materials WHERE id = ?",
+                (material_id,)
+            )
+            if not await cursor.fetchone():
+                return False
+
             await conn.execute("DELETE FROM training_materials WHERE id = ?", (material_id,))
             await conn.commit()
+
+            cursor = await conn.execute(
+                "SELECT id FROM training_materials WHERE id = ?",
+                (material_id,)
+            )
+            return not await cursor.fetchone()
 
     async def get_training_material(self, material_id: int) -> Optional[TrainingMaterial]:
         """Получение обучающего материала по ID"""
@@ -400,3 +601,31 @@ class Database:
                 total_cities=total_cities,
                 total_masters=total_masters
             )
+
+    # ========== Вспомогательные методы для отладки ==========
+
+    async def get_all_data(self) -> Dict[str, Any]:
+        """Получение всех данных из базы для отладки"""
+        cities = await self.get_cities()
+        masters = []
+        for city in cities:
+            masters.extend(await self.get_masters_by_city(city.id))
+
+        return {
+            "cities": cities,
+            "masters": masters,
+            "total_cities": len(cities),
+            "total_masters": len(masters)
+        }
+
+    async def clear_all_data(self) -> bool:
+        """Очистка всех данных (для отладки)"""
+        async with self.get_connection() as conn:
+            try:
+                await conn.execute("DELETE FROM masters")
+                await conn.execute("DELETE FROM cities")
+                await conn.commit()
+                return True
+            except Exception as e:
+                print(f"Ошибка при очистке данных: {e}")
+                return False
